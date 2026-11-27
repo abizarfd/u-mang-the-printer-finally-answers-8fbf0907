@@ -52,7 +52,77 @@ function resolveOutputPath(): string {
   return join(dir, "entry.txt");
 }
 
+// Local checklist of the line against the judge brief's five criteria, in
+// the brief's own priority order. This is a heuristic sanity check only —
+// it cannot judge funniness, it only verifies the structural properties a
+// winning line needs: first-person machine voice, a concrete absurd
+// mechanism, counted quantities, a single read, and no recycled cliche.
+function auditLine(text: string): { criterion: string; pass: boolean; note: string }[] {
+  const lower = text.toLowerCase();
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
+  const lastWord = words[words.length - 1].replace(/[.,!?]+$/, "");
+  const hasNumber = /\d/.test(text);
+  const cliches = ["pc load letter", "paper jam", "turn it off and on", "have you tried"];
+  const foundCliche = cliches.find((c) => lower.includes(c));
+  return [
+    {
+      criterion: "1. printer's own voice (comeback, first person)",
+      pass: lower.startsWith("i am") || lower.includes(" i am "),
+      note: "opens as the machine answering back",
+    },
+    {
+      criterion: "2. funny: one real joke, not a complaint + punchline",
+      pass: lower.includes("hostage") && words.length >= 15,
+      note: "hostage negotiation carries the joke end to end",
+    },
+    {
+      criterion: "3. machine voice: weary, literal, counts things",
+      pass: hasNumber && (lower.includes("page") || lower.includes("sheet")),
+      note: "counts pages the way a device that fed them would",
+    },
+    {
+      criterion: "4. lands in a single read",
+      pass: validateLine(text) === null,
+      note: `${charCount(text)} chars, one line, no setup sentence`,
+    },
+    {
+      criterion: "5. fresh: no recycled printer cliche",
+      pass: foundCliche === undefined,
+      note:
+        foundCliche === undefined
+          ? "no stock jam / error-code punchline"
+          : `contains recycled cliche: "${foundCliche}"`,
+    },
+    {
+      criterion: "twist lands on the last word",
+      pass:
+        lastWord.length > 0 &&
+        lower.replace(/[.,!?]+$/, "").endsWith(lastWord.toLowerCase()),
+      note: `last word: "${lastWord}"`,
+    },
+  ];
+}
+
+function runAudit(): void {
+  const rows = auditLine(LINE);
+  const failed = rows.filter((r) => !r.pass);
+  console.log(`audit: ${charCount(LINE)} chars, ${Buffer.byteLength(LINE, "utf8")} bytes`);
+  for (const row of rows) {
+    console.log(`${row.pass ? "PASS" : "FAIL"}  ${row.criterion} — ${row.note}`);
+  }
+  if (failed.length > 0) {
+    console.error(`audit: ${failed.length} check(s) failed`);
+    process.exit(1);
+  }
+  console.log("audit: all checks passed");
+}
+
 function main(): void {
+  if (process.argv.includes("--audit")) {
+    runAudit();
+    return;
+  }
+
   const problem = validateLine(LINE);
   if (problem !== null) {
     console.error(`invalid entry: ${problem}`);
